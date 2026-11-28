@@ -1,0 +1,177 @@
+\documentclass{article}
+\usepackage[preprint,nonatbib]{neurips_2026}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../results/}{figures/}}
+\newcommand{\rmse}{\operatorname{RMSE}}
+% Repository revision cited in [repo]. After `python run.py freeze`, replace with the commit that adds protocol.json.
+\newcommand{\repocommit}{c6a1cca}
+\title{Linear Regression or Nearest Neighbors for Rush-Hour Bike-Sharing Demand?}
+\author{Jinge Xu \qquad Shuo Lyu \qquad Yujie Hu\\
+ESE 5420 \quad Group ESE\_5420\_112\\
+Revised draft \quad November 28, 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+On working days, an estimator can miss the morning and evening peaks by getting their timing wrong or by underestimating demand throughout the rush period. We compare ordinary least squares (OLS) and $k$-nearest-neighbor regression (kNN) on 17,379 hourly Capital Bikeshare observations. In chronological validation, rush-hour RMSE was 210.9 for OLS and 250.8 for kNN. The paired difference was $+39.8$ rentals per hour (95\% interval $[+30.3,+49.3]$). After subtracting each model's mean rush error, the corresponding errors were 129.7 and 128.3. Updating both models monthly narrowed the rush RMSE gap to $+22.9$ $[+8.9,+36.1]$. OLS with a separate hourly profile for each day type had the lowest rush error under both fitting schedules. These findings concern validation. The final test comparison is pending and will be reported alongside two earlier evaluations of the same test period.
+\end{abstract}
+
+\section{Introduction}
+Bike-sharing demand varies sharply with hour, day type, and weather. Errors at commute peaks matter for capacity planning and can be obscured by a daily average. Given observed weather and calendar information, does a flexible local estimator, kNN, estimate working-day rush-hour rentals more accurately than additive OLS? Our primary estimand is
+\begin{equation}
+\Delta_{\mathrm{test,rush}}=\rmse_{\mathrm{test,rush}}(\mathrm{kNN})-\rmse_{\mathrm{test,rush}}(\mathrm{OLS}).
+\label{eq:delta}
+\end{equation}
+A negative difference favors kNN. We define rush hours as 07:00--09:59 and 16:00--19:59 on non-holiday working days. The task assumes that weather for the hour is observed.
+
+Demand growth could decide this comparison even if the models describe the shape of a commute peak equally well. In the training data, mean hourly rentals for January 1--March 13 rose from 66.8 in 2011 to 147.9 in 2012. OLS can estimate a year effect once both years enter the fit. A kNN estimate remains within the range of its neighbors' counts. We therefore examine average underestimation, compare a model that allows working days their own hourly profile, and repeat validation with monthly refits.
+
+\paragraph{Related work.}
+The dataset was introduced by Fanaee-T and Gama~\cite{fanaee}, who used it to label unusual events in bike-sharing usage rather than to compare estimators. Gebhart and Noland~\cite{gebhart} linked hourly weather to Washington, D.C. bikeshare trips and found lower use in cold, rainy, and humid conditions. Across 40 cities, Bean et al.~\cite{bean} found that weekday demand often had multiple peaks, while weekend demand usually peaked in the afternoon. These findings motivate the weather inputs and the hour-by-day-type interaction. Our question concerns how accurately those inputs estimate counts in a later period when the system has grown. A weather variable can be associated with ridership and still increase error for a particular distance metric.
+
+\section{Data and chronological split}
+We use \texttt{hour.csv} from the UCI Bike Sharing dataset~\cite{uci}. It contains aggregate hourly rentals in Washington, D.C., from January 1, 2011 through December 31, 2012. The target is \texttt{cnt}, total rentals per recorded hour. The 17,379 rows span 731 dates. Whole days are assigned chronologically to the three partitions (Table~\ref{tab:split}). Training covers all of 2011 and only early 2012. Validation covers spring and summer 2012, and the test period extends into winter.
+
+\begin{table}[htbp]
+\caption{Chronological partitions. Rush counts include only recorded hours meeting the fixed working-day definition.}
+\label{tab:split}\centering
+\begin{tabular}{llrrr}\toprule
+Partition & Dates (inclusive) & Days & Hours & Rush hours\\\midrule
+Training & 2011-01-01 to 2012-03-13 & 438 & 10,389 & 2,085\\
+Validation & 2012-03-14 to 2012-08-06 & 146 & 3,502 & 707\\
+Test & 2012-08-07 to 2012-12-31 & 147 & 3,488 & 690\\\bottomrule
+\end{tabular}
+\end{table}
+
+The ten inputs are hour, weekday, month, weather category, year, working-day indicator, holiday indicator, temperature, humidity, and wind speed. We exclude \texttt{casual} and \texttt{registered} because they sum to the target. We also exclude the row identifier and the redundant season and apparent-temperature variables. Dates determine ordering, partitioning, and resampling. The file has no null entries or duplicate date/hour rows. Of 165 unrecorded hours, 123 fall in training, two in validation, and 40 in test. We score recorded hours only. We retain the 22 zero-humidity observations and 2,180 zero-wind-speed observations. Zero wind can indicate calm weather.
+
+\section{Models, tuning and uncertainty}
+\paragraph{Models.}
+Additive OLS fits a common hourly profile with an intercept. Interaction OLS replaces the hour indicators with indicators for the 48 hour-by-working-day cells. Its other predictors match additive OLS. The reference model averages the fitted target within each cell, falling back to the fitting-period mean for an unseen cell. For OLS and kNN, hour (or cell), weekday, month, and weather category use one-hot coding. The three indicators remain binary. Temperature, humidity, and wind speed are standardized within each fitting window. Unseen categories receive all-zero indicators. Calendar-only models omit the four weather variables.
+
+kNN uses Euclidean distance. If $c$ neighbors lie strictly inside the cutoff and $t$ tie at the cutoff, each closer row receives weight one and each tied row receives weight $(k-c)/t$. We divide the weighted sum by $k$. At $k=1$, this averages every row tied for the shortest distance, including nonidentical calendar combinations when an exact match is unavailable. The implementation's tie tolerance and rerun checks appear in Appendix~\ref{app:repro}.
+
+\paragraph{Training-only selection.}
+For each model and feature set, we compare fitting the raw count with fitting $\log(1+\mathrm{cnt})$. Log predictions are converted to rentals per hour with $\exp(\widehat z)-1$, without a smearing correction. For kNN we jointly select the target and $k\in\{1,2,3,5,10,15,30,60,100\}$. Four expanding windows contain 146, 219, 292, and 365 fitting days, respectively. Each scores the next 73 days. We minimize the unweighted mean of the four all-hour RMSEs on the count scale, then fit the selected configurations on all 438 training days. The four fitting windows contain only 2011, although the last scoring window reaches March 2012. The year indicator is therefore constant within every CV fit, so the folds give no evidence about how a learned year effect, additive or multiplicative, will transfer.
+
+\paragraph{Evaluation.}
+Errors are predictions minus observed counts. Within rush hours we separate mean signed error $\bar e$ from variation around it using
+\begin{equation}
+\underbrace{n^{-1}\sum_i e_i^2}_{\text{rush MSE}}=
+\underbrace{\bar e^2}_{\text{squared mean error}}+
+\underbrace{n^{-1}\sum_i(e_i-\bar e)^2}_{\text{remaining MSE}}.
+\label{eq:bias}
+\end{equation}
+The square root of the last term measures error in rentals per hour after centering on the evaluation-period mean error. This is a retrospective diagnostic. We do not subtract that mean when making predictions.
+
+The paired circular block bootstrap draws seven-day blocks from the ordered evaluation days with wraparound. Each replicate is truncated to the original number of days. Both models use the same sampled days, including non-working days, which contribute zero rush observations. We pool squared errors over sampled hours, recompute each RMSE, then take the difference. We use the 2.5th and 97.5th percentiles of 2,000 replicates (seed 0). Intervals condition on fitted predictions and the selected settings. Appendix~\ref{app:blocks} reports sensitivity to block length.
+
+\section{Validation results}
+\subsection{How much of the rush error is shared underestimation?}
+All four models underestimated rush demand (Table~\ref{tab:results}). kNN averaged 215.4 fewer rentals per hour than observed, compared with 166.3 fewer for OLS. Squared mean error accounted for 73.8\% and 62.2\% of their respective rush MSEs. After centering, kNN and OLS had nearly identical errors (128.3 and 129.7). Thus the static rush RMSE gap is accounted for by the difference in average underestimation: the two rush MSEs differ by 18,386, their squared mean errors by 18,748, and the remaining MSE is 362 lower for kNN. Interaction OLS also had the smallest centered error (116.8). This is consistent with better estimation of the day-type-specific profile, although centered error also contains weather-related variation and noise.
+
+\begin{table}[htbp]
+\caption{Static validation on 3,502 hours, including 707 rush hours. Brackets give 95\% intervals. The last two columns split rush MSE into the percentage due to squared mean error and the square root of the remainder. RMSE, bias, and centered error are in rentals per hour.}
+\label{tab:results}\centering\small\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Model & All-hour RMSE & Rush RMSE & Rush bias & Bias$^2$ share & Centered error\\\midrule
+Cell mean & 169.9 [161.6, 178.1] & 264.9 [248.1, 280.6] & $-232.1$ & 76.8\% & 127.6\\
+OLS & 139.2 [134.1, 144.2] & 210.9 [196.2, 225.5] & $-166.3$ & 62.2\% & 129.7\\
+kNN ($k=3$) & 152.9 [145.0, 161.2] & 250.8 [236.0, 266.6] & $-215.4$ & 73.8\% & 128.3\\
+Interaction OLS & 114.1 [108.5, 119.6] & 173.4 [159.2, 187.3] & $-128.2$ & 54.6\% & 116.8\\\bottomrule
+\end{tabular}
+\end{table}
+
+The paired kNN-minus-OLS difference was $+13.7$ $[+7.8,+19.9]$ overall and $+39.8$ $[+30.3,+49.3]$ at rush hours. Interaction OLS minus additive OLS was $-25.1$ $[-26.7,-23.3]$ overall and $-37.5$ $[-39.5,-35.1]$ at rush hours. The rush gap between kNN and interaction OLS was $+77.3$ $[+67.6,+87.0]$.
+
+\subsection{Target scale, weather and neighborhood size}
+Training CV selected raw counts for every configuration. For full-feature OLS, raw and log fits had mean CV RMSEs of 94.0 and 103.1. On validation, log-OLS improved rush RMSE from 210.9 to 198.7 and moved mean rush error from $-166.3$ to $+18.9$. Its all-hour RMSE rose from 139.2 to 161.1. Log interaction OLS overshot the rush level by 173.3 rentals per hour (rush RMSE 276.6). A multiplicative year effect was a plausible response to growth, but its predictive value depended on both the model and the hours scored. We retained the training-CV choices.
+
+Full-feature kNN selected $k=3$ (mean CV RMSE 98.8), while calendar-only kNN selected $k=1$ (96.0). Calendar-only kNN achieved all-hour/rush RMSE of 134.6/211.4. Adding weather in the separately tuned model increased error by $+18.3$ $[+5.2,+31.8]$ overall and $+39.4$ $[+19.9,+60.4]$ at rush hours. Only 432 of 3,502 validation rows had an exact training calendar match. The remaining estimates averaged rows tied at a positive minimum distance. These results concern this feature encoding, distance rule, and static validation period. For additive OLS, adding weather reduced all-hour RMSE by 6.4, with paired interval $[-9.3,-4.0]$ for full minus calendar-only. The corresponding rush interval crossed zero ($-3.4$ $[-9.8,+2.7]$).
+
+Figure~\ref{fig:tuning} shows why tuning period matters. The full-feature $k=1$ model scored 149.5 overall on validation, compared with 152.9 at the selected $k=3$. At $k=3$, 73.4\% of neighbor weight for validation rush observations came from the same hour and 19.4\% came from 2012. At $k=100$, the same-hour share fell to 28.7\% and rush RMSE rose to 329.4.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.86\linewidth]{val_k_curve.pdf}
+\caption{Full-feature kNN across the $k$ grid for both target scales. Training-only CV selected the raw target and $k=3$ using all-hour RMSE (left). The right panel shows rush error for the same configurations. The validation curve and the horizontal OLS and cell-mean lines are diagnostic.}
+\label{fig:tuning}\end{figure}
+
+\subsection{Monthly rolling-origin validation}
+\begin{figure}[b]\centering
+\includegraphics[width=0.86\linewidth]{rolling_origin.pdf}
+\caption{Rush RMSE and mean signed error by validation month for OLS, kNN ($k=3$) and interaction OLS. Solid lines use monthly refits and dashed lines use one fit through March 13. The lines coincide in March because they use identical training data. March and August are partial months.}
+\label{fig:rolling}\end{figure}
+For the first partial month we fitted through March 13 and scored March 14--31. On April 1 and at each later month boundary, we refitted on all earlier days and scored the next validation segment, ending August 6. The target and $k$ stayed fixed. We pooled predictions over the same 707 rush hours used in the static comparison. The solid and dashed curves in Figure~\ref{fig:rolling} therefore differ only in which past observations entered each fit.
+
+Monthly refits reduced rush RMSE from 210.9 to 195.6 for OLS and from 250.8 to 218.6 for kNN. The kNN-minus-OLS difference narrowed from $+39.8$ to $+22.9$ $[+8.9,+36.1]$. The rush biases moved from $-166.3$ to $-148.8$ for OLS and from $-215.4$ to $-176.9$ for kNN. Calendar-only kNN still scored 211.4, identical to the static fit: a month mismatch adds 2 to squared distance and a year mismatch only 1, so its nearest neighbor remains the same hour, weekday and month of 2011, never the newly added 2012 month. The full-minus-calendar rush gap therefore narrowed from $+39.4$ to $+7.2$. Interaction OLS reached 156.9 rush RMSE. Its difference from additive OLS was $-38.7$ $[-41.5,-35.4]$. Recent observations helped kNN track the level. Allowing separate hourly profiles still improved OLS after the monthly updates.
+
+
+
+\section{Test history and scope of the conclusion}
+The same August--December test period was scored twice under earlier rules. Both runs refitted on training plus validation. The October run chose $k=5$ on validation from the original grid, and the November run chose $k=1$ on validation from the wider grid. Both used the earlier implementation's tie handling. In the November archive, updating the fit from training alone to training plus validation reduced the rush point difference from $+18.8$ to $+2.7$. That comparison motivated monthly refitting. Its two fitting schedules and test dates differ from the rolling validation experiment above.
+
+\begin{table}[htbp]
+\caption{Test-period RMSE difference, kNN minus additive OLS, in rentals per hour. Brackets give paired 95\% intervals. The final row is reserved for the single evaluation after protocol freeze.}
+\label{tab:history}\centering\small
+\begin{tabular}{@{}lrrll@{}}\toprule
+Run & $k$ & Block days & All-hour difference & Rush difference\\\midrule
+2026-10-16 (archived) & 5 & 1 & $-14.7$ [$-21.7,-6.9$] & $+0.9$ [$-12.6,+15.0$]\\
+2026-11-08 (archived) & 1 & 7 & $-7.6$ [$-17.5,+2.3$] & $+2.7$ [$-11.2,+17.3$]\\
+Final (pending) & 3 & 7 & --- & ---\\\bottomrule
+\end{tabular}\end{table}
+
+Both archived rush intervals span zero and allow differences in either direction (Table~\ref{tab:history}). For the planned primary comparison we will refit once on the 584 training-plus-validation days. The first table of \path{results/final/test.md} will supply the final row. This will be the third evaluation of the same test period.
+
+On validation, the difference between additive OLS and kNN lay chiefly in how far each underestimated the average rush level. OLS with an hour-by-working-day interaction also reduced the error remaining after centering. The result applies to recorded, system-wide rentals in one city during rapid growth. Two years of aggregate counts cannot distinguish unmet demand from recorded use or isolate the effect of growth from changing seasons. Equation~\ref{eq:delta} remains open until the protocol is frozen and the planned evaluation is completed.
+
+\section*{Acknowledgements and AI use}
+We thank Victor Preciado for feedback on separating demand growth from hourly profile shape. We used Anthropic Claude to help revise the experiment code and test its safeguards. We used OpenAI ChatGPT/Codex to review the implementation, cross-check validation calculations, and revise the manuscript. The figures and reported estimates come from the project analysis and the two archived evaluations.
+
+\begin{thebibliography}{9}\raggedright
+\bibitem{uci} H. Fanaee-T. \emph{Bike Sharing} [dataset]. UCI Machine Learning Repository, 2013. CC BY 4.0. \url{https://doi.org/10.24432/C5W894}.
+\bibitem{fanaee} H. Fanaee-T and J. Gama. Event labeling combining ensemble detectors and background knowledge. \emph{Progress in Artificial Intelligence}, 2(2--3), 113--127, 2014. \url{https://doi.org/10.1007/s13748-013-0040-3}.
+\bibitem{gebhart} K. Gebhart and R. B. Noland. The impact of weather conditions on bikeshare trips in Washington, DC. \emph{Transportation}, 41, 1205--1225, 2014. \url{https://doi.org/10.1007/s11116-014-9540-7}.
+\bibitem{bean} R. Bean, D. Pojani, and J. Corcoran. How does weather affect bikeshare use? A comparative analysis of forty cities across climate zones. \emph{Journal of Transport Geography}, 95, 103155, 2021. \url{https://doi.org/10.1016/j.jtrangeo.2021.103155}.
+\bibitem{repo} ESE\_5420\_112. \emph{Hourly bike-sharing demand estimation}. Analysis code and archived results, revision \texttt{\repocommit}. \url{https://github.com/AidenLyu/ese5420-bike-demand}.
+\end{thebibliography}
+
+\clearpage\appendix
+\section{Block-length sensitivity}\label{app:blocks}
+Table~\ref{tab:blocks} gives differences in static validation RMSE for the same fitted models and observations as Table~\ref{tab:results}. Changing the number of consecutive days in a bootstrap block changes the interval endpoints. All three comparisons retain their direction at each block length.
+
+\setcounter{table}{0}\renewcommand{\thetable}{A\arabic{table}}\renewcommand{\theHtable}{A\arabic{table}}
+\begin{table}[htbp]
+\caption{Validation block-length check. All entries are RMSE differences and paired 95\% intervals in rentals per hour. Block length is in days.}
+\label{tab:blocks}\centering\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+Comparison (first minus second) & Days & All hours & Rush hours\\\midrule
+kNN $-$ OLS & 1 & $+13.7\;[+8.7, +18.9]$ & $+39.8\;[+31.1, +49.0]$\\
+ & 3 & $+13.7\;[+8.3, +19.5]$ & $+39.8\;[+30.9, +49.0]$\\
+ & 7 & $+13.7\;[+7.8, +19.9]$ & $+39.8\;[+30.3, +49.3]$\\
+ & 14 & $+13.7\;[+7.6, +20.8]$ & $+39.8\;[+30.8, +47.6]$\\
+ & 21 & $+13.7\;[+7.4, +20.6]$ & $+39.8\;[+31.1, +46.6]$\\\addlinespace
+kNN $-$ interaction OLS & 1 & $+38.8\;[+34.3, +43.4]$ & $+77.3\;[+68.5, +86.4]$\\
+ & 3 & $+38.8\;[+33.6, +44.5]$ & $+77.3\;[+68.1, +86.5]$\\
+ & 7 & $+38.8\;[+32.9, +45.2]$ & $+77.3\;[+67.6, +87.0]$\\
+ & 14 & $+38.8\;[+32.7, +45.8]$ & $+77.3\;[+68.5, +85.6]$\\
+ & 21 & $+38.8\;[+32.6, +45.4]$ & $+77.3\;[+68.3, +84.4]$\\\addlinespace
+Interaction OLS $-$ OLS & 1 & $-25.1\;[-27.3, -22.8]$ & $-37.5\;[-39.3, -35.3]$\\
+ & 3 & $-25.1\;[-26.9, -23.1]$ & $-37.5\;[-39.3, -35.1]$\\
+ & 7 & $-25.1\;[-26.7, -23.3]$ & $-37.5\;[-39.5, -35.1]$\\
+ & 14 & $-25.1\;[-26.8, -23.3]$ & $-37.5\;[-39.5, -34.8]$\\
+ & 21 & $-25.1\;[-26.6, -23.4]$ & $-37.5\;[-39.7, -34.4]$\\
+\bottomrule\end{tabular}\end{table}
+
+\section{Reproducibility}\label{app:repro}
+The repository~\cite{repo} contains the original data, version pins, and analysis. After installing the environment specified in \path{requirements-lock.txt}, the four project commands, in order, are
+\begin{verbatim}
+python bike.py
+python run.py
+python run.py freeze
+python run.py test
+\end{verbatim}
+The first two commands check the data and regenerate validation outputs. The freeze records the code and data hashes, selected configurations, and software versions in \path{protocol.json}. The protocol must be committed and pushed before the final command. Under the default settings, that command verifies the recorded information and creates \path{results/final/RUN_STARTED} exclusively before the first test prediction. The planned release includes this marker and the final report.
+
+The tie rule treats a squared distance as tied if it is within $10^{-8}(1+d_k)$ of the $k$th squared distance $d_k$. Shuffling training rows reproduced validation kNN predictions within an absolute tolerance of $10^{-9}$. In the development reruns, the validation Markdown report and tuning PDF were byte-identical. The per-fold scores, target comparisons, day-block intervals, and rolling-origin results are in \path{results/val.md}.
+\end{document}

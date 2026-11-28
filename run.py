@@ -44,7 +44,7 @@ OUT, FINAL, PROTOCOL = ROOT / "results", ROOT / "results/final", ROOT / "protoco
 HASHED = ["bike.py", "run.py", "data/raw/hour.csv"]
 Y = bike.TARGET
 L_MAIN, B_BOOT, SEED, BLOCKS = 7, 2000, 0, (1, 3, 7, 14, 21)
-INK, GRAY, MUTED, HAIR, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
+INK, GRAY, MUTED, HAIR, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#ffffff"  # white: figures sit on white PDF pages
 COLOR = {"Baseline": MUTED, "LR": "#2a78d6", "kNN": "#eb6834", "LR+hr×wd": "#1baf7a"}  # one color per model, every figure
 KEYS = [("Baseline", "—")] + [(m, fs) for fs in ("full", "calendar") for m in ("LR", "kNN", "LR+hr×wd")]
 MAIN = [("Baseline", "—"), ("LR", "full"), ("kNN", "full"), ("LR+hr×wd", "full")]
@@ -113,6 +113,16 @@ def name(key, sel):
     (m, fs), c = key, sel[key]
     s = f"kNN k={c['k']}" if m == "kNN" else m
     return s + ("" if fs == "—" else f" ({fs})") + (", log" if c["target"] == "log" else "")
+
+
+PAPER = {"Baseline": "Cell mean", "LR": "OLS", "LR+hr×wd": "Interaction OLS", "kNN": "kNN"}  # model names used in the paper
+
+
+def fig_name(key, sel):
+    """Figure label in the paper's terms (tables keep the short code names)."""
+    (m, fs), c = key, sel[key]
+    s = PAPER[m] + (f" (k={c['k']})" if m == "kNN" else "")
+    return s + (", calendar-only" if fs == "calendar" else "") + (", log target" if c["target"] == "log" else "")
 
 
 def named(t, sel):
@@ -207,6 +217,28 @@ def jsonable(sel):
     return {f"{m} ({fs})": {"target": c["target"], "k": c["k"]} for (m, fs), c in sel.items()}
 
 
+def preflight():
+    """Read-only guards for `freeze` and `test`, run before anything in results/ is rewritten."""
+    if STAGE == "freeze" and PROTOCOL.exists():
+        raise SystemExit("protocol.json already exists: the protocol is frozen. Delete it only if you mean to unfreeze.")
+    if STAGE != "test":
+        return None, {}
+    if not PROTOCOL.exists():
+        raise SystemExit("Run `python run.py freeze` and commit protocol.json first.")
+    if (FINAL / "RUN_STARTED").exists() or (FINAL / "test.md").exists():
+        raise SystemExit("results/final/ already holds a started test run. Do not delete it to rerun; report that run (or its failure) instead.")
+    proto = json.loads(PROTOCOL.read_text(encoding="utf-8"))
+    changed = [f for f in HASHED if proto["sha256 (LF-normalized)"][f] != file_hash(f)]
+    if changed:
+        raise SystemExit(f"Changed since the freeze: {changed}. The frozen protocol no longer describes this code.")
+    diff = {p: (v, versions().get(p)) for p, v in proto["versions"].items() if versions().get(p) != v}
+    if diff and not ALLOW_VERSION_MISMATCH:
+        raise SystemExit(f"Package versions differ from the freeze (frozen, now): {diff}. Install requirements-lock.txt, "
+                         "or rerun with --allow-version-mismatch to record the difference in the output.")
+    return proto, diff
+
+
+protocol, version_diff = preflight()  # before the validation stage overwrites results/
 OUT.mkdir(exist_ok=True)
 df = bike.load()
 tr, va, te = bike.split_by_day(df)
@@ -333,13 +365,16 @@ def rolling_figure(static, roll, ev, title, out):
         for key in MAIN[1:]:
             c = f"{name(key, sel)}: {col}"
             ax.plot(mo, static[c], "o--", color=COLOR[key[0]], alpha=0.45, lw=1.2, ms=4)
-            ax.plot(mo, roll[c], "o-", color=COLOR[key[0]], lw=1.6, ms=4, label=name(key, sel))
+            ax.plot(mo, roll[c], "o-", color=COLOR[key[0]], lw=1.6, ms=4, label=fig_name(key, sel))
         ax.set(title=lab, ylabel="Rentals per hour")
         if col == "bias":
             ax.axhline(0, color=AXIS, lw=1)
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.08))
-    fig.text(0, -0.04, f"{title}. Solid: rolling origin (refit before each month on all earlier days). Dashed: one fit before the period.",
-             color=MUTED, fontsize=7.5)
+    handles, labels = axes[0].get_legend_handles_labels()
+    handles += [matplotlib.lines.Line2D([], [], color=GRAY, lw=1.6, marker="o", ms=4),
+                matplotlib.lines.Line2D([], [], color=GRAY, lw=1.2, ls="--", marker="o", ms=4, alpha=0.45)]
+    labels += ["Monthly refits", "One fit before the period"]
+    fig.legend(handles, labels, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.08), fontsize=8)  # caption carries the rest
+    fig.savefig(out / "rolling_origin.pdf", metadata={"CreationDate": None, "ModDate": None})  # vector copy for the paper
     save(fig, "rolling_origin.png", out)
 
 
@@ -361,13 +396,13 @@ fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.2), sharex=True, sharey=True)
 for ax, col, title in zip(axes, ("rmse", "rush_rmse"), ("All hours", "Weekday rush hours")):
     for t, ls in (("raw", "-"), ("log", ":")):
         s = cvk[cvk.target == t]
-        ax.plot(s.k.astype(int), s[col], "o" + ls, color=COLOR["kNN"], ms=4, mec=SURFACE, mew=1, label=f"kNN, CV (4 folds in train), target {t}")
+        ax.plot(s.k.astype(int), s[col], "o" + ls, color=COLOR["kNN"], ms=4, mec=SURFACE, mew=1, label=f"kNN, training CV, {t} target")
     s = sweep[(sweep.features == "full") & (sweep.split == "val")]
-    ax.plot(s.k, s[col], "s-", color=COLOR["kNN"], alpha=0.35, ms=4, label=f"kNN, validation (target {kf['target']})")
+    ax.plot(s.k, s[col], "s-", color=COLOR["kNN"], alpha=0.35, ms=4, label=f"kNN, validation ({kf['target']} target)")
     sk = cvk[(cvk.target == kf["target"]) & (cvk.k == kf["k"])]
-    ax.plot(kf["k"], sk[col].item(), "o", ms=10, mfc="none", mec=INK, mew=1.2, label=f"Selected: k={kf['k']}, {kf['target']} (min mean CV RMSE)")
-    ax.axhline(val_tab.loc[("LR", "full"), col], color=COLOR["LR"], lw=1.2, label="LR, validation")
-    ax.axhline(val_tab.loc[("Baseline", "—"), col], color=COLOR["Baseline"], lw=1.2, label="Baseline, validation")
+    ax.plot(kf["k"], sk[col].item(), "o", ms=10, mfc="none", mec=INK, mew=1.2, label=f"Selected: k={kf['k']}, {kf['target']} target (lowest mean CV RMSE)")
+    ax.axhline(val_tab.loc[("LR", "full"), col], color=COLOR["LR"], lw=1.2, label="OLS, validation")
+    ax.axhline(val_tab.loc[("Baseline", "—"), col], color=COLOR["Baseline"], lw=1.2, label="Cell mean, validation")
     ax.set_xscale("log")
     ax.xaxis.set_minor_locator(plt.NullLocator())
     ax.set_xticks(bike.K_GRID, [str(k) for k in bike.K_GRID])
@@ -459,19 +494,10 @@ if STAGE == "freeze":
     sys.exit()
 
 # ---------------- test stage: frozen setup, refit on train+val, test scored once ----------------
-# Guards use explicit exceptions (assert is skipped under `python -O`) and all run before any test target is read.
-if not PROTOCOL.exists():
-    raise SystemExit("Run `python run.py freeze` and commit protocol.json first.")
-protocol = json.loads(PROTOCOL.read_text(encoding="utf-8"))
-changed = [f for f in HASHED if protocol["sha256 (LF-normalized)"][f] != file_hash(f)]
-if changed:
-    raise SystemExit(f"Changed since the freeze: {changed}. The frozen protocol no longer describes this code.")
+# Guards use explicit exceptions (assert is skipped under `python -O`); protocol, hashes, versions and an existing
+# run were checked read-only in preflight() before the validation stage. All run before any test target is read.
 if protocol["selected"] != jsonable(sel):
     raise SystemExit("CV selection differs from protocol.json.")
-version_diff = {p: (v, versions().get(p)) for p, v in protocol["versions"].items() if versions().get(p) != v}
-if version_diff and not ALLOW_VERSION_MISMATCH:
-    raise SystemExit(f"Package versions differ from the freeze (frozen, now): {version_diff}. Install requirements-lock.txt, "
-                     "or rerun with --allow-version-mismatch to record the difference in the output.")
 FINAL.mkdir(parents=True, exist_ok=True)
 started = FINAL / "RUN_STARTED"
 try:  # exclusive create: a second or concurrent run fails here, even if the first one crashed later
@@ -494,6 +520,10 @@ sens = sens.loc[MAIN, [(f, m) for m in ("rmse", "rush_rmse", "rush_bias") for f 
 sens.columns = [f"{m}, {f}" for f, m in sens.columns]
 
 ci = ci_table(pred, te).rename_axis("Δ test RMSE (< 0: first is better)")
+yt = te[Y].to_numpy()
+test_rmse_ci = pd.DataFrame({f"{name(key, sel)}, {f}": boot(p[key], yt, te)  # each model's own RMSE, like Table 2
+                             for f, p in (("train+val refit", pred), ("rolling origin", test_roll)) for key in KEYS}
+                            ).T.map(ci_str).rename_axis("test RMSE [95% CI]")
 blocks = block_table(pred, te)
 main_by_fit = pd.DataFrame({f: ci_table(p, te, {c: COMPS[c] for c in BLOCK_COMPS}).rush for f, p in
                             (("train-only fit", train_only), ("train+val refit (primary)", pred), ("rolling origin", test_roll))}
@@ -547,7 +577,7 @@ t = te.dteday[wk] + pd.to_timedelta(te.hr[wk], unit="h")
 fig, ax = plt.subplots(figsize=(8.5, 3))
 ax.plot(t, te[Y][wk], color=INK, label="Observed")
 for key in MAIN[:3]:
-    ax.plot(t, pred[key][wk.to_numpy()], color=COLOR[key[0]], lw=1.4, label=name(key, sel))
+    ax.plot(t, pred[key][wk.to_numpy()], color=COLOR[key[0]], lw=1.4, label=fig_name(key, sel))
 ax.xaxis.set_major_locator(mdates.DayLocator())
 ax.xaxis.set_major_formatter(mdates.DateFormatter("%a %b %d"))
 ax.set(ylabel="Rentals per hour", title=f"First full test week ({start:%b %d}–{start + pd.Timedelta(days=6):%b %d, %Y}): observed vs predicted")
@@ -562,7 +592,7 @@ for ax, key in zip(axes, MAIN[:3]):
     ax.scatter(te[Y][rush], pred[key][rush], s=6, color=GRAY if key[0] == "Baseline" else COLOR[key[0]], alpha=0.5, lw=0,
                label="Weekday rush hours")
     r = test_tab.loc[key]
-    ax.set(xlim=lim, ylim=lim, xlabel="Observed rentals per hour", title=f"{name(key, sel)}\nRMSE {r.rmse:.0f} · rush RMSE {r.rush_rmse:.0f}")
+    ax.set(xlim=lim, ylim=lim, xlabel="Observed rentals per hour", title=f"{fig_name(key, sel)}\nRMSE {r.rmse:.0f} · rush RMSE {r.rush_rmse:.0f}")
     ax.legend(loc="upper left", markerscale=2, handletextpad=0.2)
 axes[0].set_ylabel("Predicted rentals per hour")
 save(fig, "test_obs_vs_pred.png", FINAL)
@@ -571,7 +601,7 @@ fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.2), sharey=True)
 for ax, wd, title in zip(axes, (1, 0), ("Working days", "Non-working days")):
     for key in MAIN:
         s = by_hour[key].loc[wd]
-        ax.plot(s.index, s.values, color=COLOR[key[0]], lw=1.6, label=name(key, sel))
+        ax.plot(s.index, s.values, color=COLOR[key[0]], lw=1.6, label=fig_name(key, sel))
     if wd:
         shade_rush(ax)
     ax.set(title=f"Test RMSE by hour: {title.lower()}", xlabel="Hour of day", xticks=range(0, 24, 3))
@@ -595,6 +625,7 @@ test_md = "\n\n".join([
     "## Main answer beside the archived runs (kNN − LR, Δ test RMSE [95% CI])", md(history.rename_axis("run")),
     "## Test comparison (refit on train+val)", md(named(test_tab[METRICS], sel)),
     "## Rush MSE split into squared bias and the rest (refit on train+val)", md(named(decomp(test_tab), sel)),
+    "## Test RMSE of each model with 95% intervals (same bootstrap; refit on train+val and rolling origin)", md(test_rmse_ci),
     "## Paired circular block bootstrap over test days (7-day blocks, 2,000 resamples), Δ RMSE [95% CI]", md(ci),
     "## Block-length check (same bootstrap, other block lengths; 1 = plain day bootstrap)", md(blocks),
     "## Rolling origin on the test months (refit before each month on all earlier days)",

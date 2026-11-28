@@ -22,8 +22,8 @@ deleting the marker. So the order is: freeze, commit and push `protocol.json`, t
 
 What is chosen where (all inside the training days, by time-ordered 4-fold CV, lowest mean all-hour RMSE):
 the target for every model (`cnt` or `log(1 + cnt)`, back-transformed with `expm1`) and k for kNN.
-kNN uses `bike.TieSplitKNN`: rows tied at the k-th distance share the remaining weight equally, so predictions do not
-depend on row order, BLAS or library version (sklearn's `KNeighborsRegressor` keeps an arbitrary subset of ties).
+kNN uses `bike.TieSplitKNN`. Rows tied at the k-th distance share the remaining weight equally. Shuffling the training
+rows reproduced the validation predictions within an absolute tolerance of 1e-9.
 
 ## Files
 - `bike.py`: data loading, day-based split, preprocessing pipeline (optional log target), deterministic kNN, reference model, metrics (RMSE, MAE, bias, and the MSE split into bias² and the rest).
@@ -32,7 +32,8 @@ depend on row order, BLAS or library version (sklearn's `KNeighborsRegressor` ke
 - `results/val.md` + figures: current validation outputs. `results/final/`: the final test run.
 - `results/2026-10-16/`, `results/2026-11-08/`: the two earlier, superseded test scorings (kept unchanged).
 - `checkpoint/`: baseline checkpoint submission (`baseline.txt`, `baseline.png`).
-- `report.md`, `plan.md`: notes from the checkpoint stage. `proposal.md`, `ESE5420_Topic Proposal.docx`: the proposal.
+- [Revised paper](paper/draft.pdf) and [LaTeX source](paper/draft.tex). [Validation report](report.md) gives the numerical results and test history. The final test comparison is pending.
+- `plan.md`: project plan. `proposal.md`, `ESE5420_Topic Proposal.docx`: the proposal.
 - `ckpt/`, `save_ckpt.py`: archived models of the 2026-10-16 setup (k = 5, sklearn kNN); superseded.
 - `requirements-lock.txt`, `environment.yml`: pinned package versions.
 
