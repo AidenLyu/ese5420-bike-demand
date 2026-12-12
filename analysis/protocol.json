@@ -1,0 +1,132 @@
+{
+  "frozen": "2026-11-30",
+  "estimand": "test rush RMSE(kNN, full) − RMSE(LR, full); rush = workingday == 1 and hr in 7–9, 16–19",
+  "split": "chronological by whole day, 60/20/20 (438/146/147 days)",
+  "selection": "time-ordered 4-fold CV inside train (expanding window, 73-day folds); per model the target in ['raw', 'log'] and kNN k in [1, 2, 3, 5, 10, 15, 30, 60, 100], by lowest mean all-hour CV RMSE on the cnt scale",
+  "knn": "uniform weights, Euclidean distance on one-hot + binary + standardized features; ties at the k-th distance share the remaining weight equally",
+  "final fit": "train + validation (584 days), test scored once; plus rolling origin (refit before each test month on all earlier days)",
+  "bootstrap": {
+    "type": "paired circular block bootstrap over days",
+    "block days": 7,
+    "check blocks": [
+      1,
+      3,
+      7,
+      14,
+      21
+    ],
+    "resamples": 2000,
+    "seed": 0,
+    "interval": "percentile 2.5–97.5"
+  },
+  "selected": {
+    "Baseline (—)": {
+      "target": "raw",
+      "k": null
+    },
+    "LR (full)": {
+      "target": "raw",
+      "k": null
+    },
+    "kNN (full)": {
+      "target": "raw",
+      "k": 3
+    },
+    "LR+hr×wd (full)": {
+      "target": "raw",
+      "k": null
+    },
+    "LR (calendar)": {
+      "target": "raw",
+      "k": null
+    },
+    "kNN (calendar)": {
+      "target": "raw",
+      "k": 1
+    },
+    "LR+hr×wd (calendar)": {
+      "target": "raw",
+      "k": null
+    }
+  },
+  "validation summary": {
+    "selected": {
+      "Baseline (—)": {
+        "target": "raw",
+        "k": null
+      },
+      "LR (full)": {
+        "target": "raw",
+        "k": null
+      },
+      "kNN (full)": {
+        "target": "raw",
+        "k": 3
+      },
+      "LR+hr×wd (full)": {
+        "target": "raw",
+        "k": null
+      },
+      "LR (calendar)": {
+        "target": "raw",
+        "k": null
+      },
+      "kNN (calendar)": {
+        "target": "raw",
+        "k": 1
+      },
+      "LR+hr×wd (calendar)": {
+        "target": "raw",
+        "k": null
+      }
+    },
+    "validation": {
+      "Baseline": {
+        "rmse": 169.92,
+        "mae": 125.95,
+        "bias": -120.58,
+        "rush_rmse": 264.87,
+        "rush_mae": 240.06,
+        "rush_bias": -232.13
+      },
+      "LR (full)": {
+        "rmse": 139.2,
+        "mae": 106.16,
+        "bias": -18.16,
+        "rush_rmse": 210.93,
+        "rush_mae": 178.05,
+        "rush_bias": -166.34
+      },
+      "kNN k=3 (full)": {
+        "rmse": 152.92,
+        "mae": 110.31,
+        "bias": -83.21,
+        "rush_rmse": 250.75,
+        "rush_mae": 220.57,
+        "rush_bias": -215.45
+      },
+      "LR+hr×wd (full)": {
+        "rmse": 114.09,
+        "mae": 88.4,
+        "bias": -17.76,
+        "rush_rmse": 173.43,
+        "rush_mae": 144.16,
+        "rush_bias": -128.16
+      }
+    },
+    "validation rush kNN − LR": "+39.8 [+30.3, +49.3]"
+  },
+  "sha256 (LF-normalized)": {
+    "bike.py": "dbe1178c35f49d75e3f1a0482f9c41cbfa33d631468ca1ddd01024767d7b0545",
+    "run.py": "7fbf359af0897bd9fb703821d60d9539506d99fe6097f5743a141828afc1c914",
+    "data/raw/hour.csv": "b03a2d02e8c10f435c43c7f0b358b7e34a003afea53dbc37f0183f2763295133"
+  },
+  "versions": {
+    "python": "3.12.3",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2"
+  }
+}

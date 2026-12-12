@@ -1,0 +1,17 @@
+period,model,metric,estimate,low,high
+Validation,OLS,Mean signed error,-166.341844,-184.419115,-148.056216
+Validation,OLS,Centered RMSE,129.700734,120.398356,138.801065
+Validation,kNN,Mean signed error,-215.447981,-232.345467,-199.779539
+Validation,kNN,Centered RMSE,128.296980,118.970415,137.617991
+Validation,Interaction OLS,Mean signed error,-128.164168,-146.210418,-109.886465
+Validation,Interaction OLS,Centered RMSE,116.844030,106.216159,127.076162
+Validation,kNN minus OLS,Mean signed error,-49.106136,-58.097423,-40.281839
+Validation,kNN minus OLS,Centered RMSE,-1.403754,-9.368226,5.950682
+Test,OLS,Mean signed error,-134.857257,-166.650214,-96.331746
+Test,OLS,Centered RMSE,152.550957,130.446281,174.431884
+Test,kNN,Mean signed error,-146.351973,-168.784350,-117.862656
+Test,kNN,Centered RMSE,134.130281,117.357174,150.147851
+Test,Interaction OLS,Mean signed error,-90.287935,-122.280130,-51.676923
+Test,Interaction OLS,Centered RMSE,141.810443,115.411470,167.529060
+Test,kNN minus OLS,Mean signed error,-11.494715,-32.500749,8.635060
+Test,kNN minus OLS,Centered RMSE,-18.420676,-31.112437,-4.574151

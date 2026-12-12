@@ -1,3 +1,7 @@
 __pycache__/
 .ipynb_checkpoints/
 ~$*
+.venv/
+bike-replay-*/
+known_truth.csv
+figures/*.pdf
