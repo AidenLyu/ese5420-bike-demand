@@ -5,7 +5,7 @@ ESE 5420 final project, group ESE_5420_112 (Jinge, Shuo, Yujie).
 
 Given observed weather and calendar information, how accurately do linear regression and kNN estimate hourly bike rentals, and which one does better during weekday rush hours?
 
-**Status:** the protocol was frozen on 2026-11-30 and the test set was scored once (`analysis/results/final/test.md`). Primary estimand, test rush RMSE(kNN) − RMSE(LR): **−5.1 [95% CI −22.4, +14.3]** rentals per hour. Interaction OLS (LR+hr×wd) had the lowest rush RMSE (168.1). The manuscript and its LaTeX source are not kept in this repository.
+**Status:** the protocol was frozen on 2026-11-30 and the test set was scored once (`analysis/results/final/test.md`). Primary estimand, test rush RMSE(kNN) − RMSE(LR): **−5.1 [95% CI −22.4, +14.3]** rentals per hour. Interaction OLS (LR+hr×wd) had the lowest rush RMSE (168.1). The manuscript is [`paper.pdf`](paper.pdf) (source: `paper.tex`).
 
 ## Reproduce (replay of the archived results)
 Use CPython **3.12.3** and the pinned packages. From the repo root:
@@ -34,7 +34,7 @@ kNN uses `bike.TieSplitKNN`. Rows tied at the k-th distance share the remaining 
 | Path | Contents |
 | --- | --- |
 | `reproduce.py` | One-command replay and comparison (above). |
-| `rush_errors.py` | Signed and centered rush errors and hourly kNN − OLS differences -> `figures/rush_errors.csv`, `figures/hourly_difference.csv` (+ the two paper figures as PDF, not tracked). |
+| `rush_errors.py` | Signed and centered rush errors and hourly kNN − OLS differences -> `figures/rush_errors.csv`, `figures/hourly_difference.csv` and the two paper figures (`figures/*.pdf`). |
 | `known_truth.py`, `known_truth_reference.csv` | Synthetic rush-hour recovery check (600 seed-level rows), on training/validation inputs only. |
 | `analysis/bike.py` | Data loading, day-based split, preprocessing pipeline (optional log target), deterministic kNN, reference model, metrics. |
 | `analysis/run.py` | Every experiment and figure: CV selection, validation tables, bias decomposition, rolling-origin refits, bootstrap intervals and block-length check, the freeze, and the one final test run. |
@@ -46,10 +46,14 @@ kNN uses `bike.TieSplitKNN`. Rows tied at the k-th distance share the remaining 
 | `analysis/save_ckpt.py`, `analysis/ckpt/` | Archived models of the 2026-10-16 setup (k = 5, sklearn kNN); superseded. |
 | `analysis/requirements-lock.txt`, `analysis/environment.yml` | Pinned package versions (Python 3.12.3). |
 | `checkpoint/` | Baseline checkpoint submission. |
-| `report.md`, `paper/` | Earlier validation-stage report and draft (2026-11-28, before the test run). |
+| `paper.pdf`, `paper.tex`, `neurips_2026.sty` | Final manuscript, its LaTeX source and the unmodified NeurIPS 2026 style file. |
+| `report.md` | Earlier validation-stage report (2026-11-28, before the test run). |
 | `plan.md`, `proposal.md`, `ESE5420_Topic Proposal.docx` | Project plan and proposal. |
 
 The code up to the revised draft (flat layout, before this archive) is at revision [850522c](https://github.com/AidenLyu/ese5420-bike-demand/tree/850522c22cfa41ee72c3011c0e21f9c4faedf0ce).
+
+## Build the paper
+From the repo root: `tectonic paper.tex`, or run pdfLaTeX twice. It needs `neurips_2026.sty` and `figures/*.pdf` (regenerate the figures with `python rush_errors.py`).
 
 ## Data
 UCI Bike Sharing Dataset: Fanaee-T, H. (2013), https://doi.org/10.24432/C5W894, licensed CC BY 4.0. The original files are in `analysis/data/raw/` (unmodified). `analysis/data/README.md` has the download command.

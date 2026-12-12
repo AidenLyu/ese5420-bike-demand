@@ -1,0 +1,183 @@
+\documentclass{article}
+\usepackage[preprint,nonatbib]{neurips_2026}
+\usepackage[T1]{fontenc}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,float}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,
+            linkcolor=blue!50!black,
+            citecolor=blue!50!black,
+            urlcolor=blue!70!black]{hyperref}
+\hypersetup{pdftitle={Linear Regression or Nearest Neighbors for Rush-Hour Bike-Sharing Demand?},pdfauthor={Jinge Xu, Shuo Lyu, Yujie Hu}}
+\def\videoURL{https://youtu.be/1G6uyJfsILQ}
+\newcommand{\videoLine}{\ifx\videoURL\empty Video link\enspace\rule{1.65in}{0.3pt}\else Video:\enspace\expandafter\url\expandafter{\videoURL}\fi}
+\newcommand{\rmse}{\operatorname{RMSE}}
+\title{Linear Regression or Nearest Neighbors for Rush-Hour Bike-Sharing Demand?}
+\author{Jinge Xu \qquad Shuo Lyu \qquad Yujie Hu\\
+ESE 5420 \quad Group ESE\_5420\_112\\[3pt]
+\normalfont\small\videoLine}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Can nearest-neighbor regression estimate working-day rush-hour bike rentals more accurately than additive ordinary least squares, given the observed weather and calendar? We compare the two on 17,379 hourly observations from Capital Bikeshare. In the last 147 days, nearest neighbors reduced all-hour root mean squared error by 16.7 rentals per hour (paired 95\% interval for the reduction, 6.1 to 25.9). At rush hours the estimated reduction was only 5.1, with an interval from a 14.3 increase to a 22.4 reduction. Allowing least squares to fit distinct hourly profiles for working and non-working days reduced rush-hour error by 35.5 relative to additive least squares (24.5 to 43.1). A simulation with a known commute peak isolates one mechanism for that gain. The real test period had been examined twice before the final protocol was frozen, so the empirical comparisons are retrospective.
+\end{abstract}
+
+\section{Introduction and related work}
+At 08:00 on a Tuesday, a bike-share system may be serving commuters. At the same hour on a Sunday, the same temperature and humidity can coincide with a different pattern of trips. An additive regression can assign a higher level of demand to working days, but it gives both types of day the same morning peak. A nearest-neighbor estimate can use a different mix of observations for each hour. We ask whether that flexibility improves estimates during the commute, when errors in system-wide demand may matter most for planning.
+
+Our primary measure is the difference in root mean squared error (RMSE) between $k$-nearest neighbors (kNN) and additive ordinary least squares (OLS) on recorded working-day rush hours. A negative value favors kNN. We also compare OLS with an hour-by-working-day interaction. This changes one feature of the course baseline and helps distinguish the value of a separate commute profile from the value of a local estimator.
+
+Fanaee-T and Gama used bike-share usage records to identify unusual events~\cite{fanaee}. Gebhart and Noland linked Washington, D.C.\ trips to hourly weather and found lower use in cold, rainy and humid conditions~\cite{gebhart}. Across 40 cities, Bean et al.\ observed multiple weekday peaks in many systems and a single afternoon weekend peak in most~\cite{bean}. Those findings motivate the weather inputs and the interaction. Neither association establishes which estimator will have lower error when the system expands and the evaluation period moves forward.
+
+\newpage
+\section{Data and experimental design}
+\paragraph{Target and chronology.}
+We use \texttt{hour.csv} from the public UCI Bike Sharing dataset~\cite{uci}. Each row gives total system-wide rentals in a recorded hour of 2011--2012 in Washington, D.C. We estimate that count conditional on the observed weather. A forecast made before the weather is known would be a different task. Rush hours are 07:00--09:59 and 16:00--19:59 on weekdays excluding holidays. Whole dates, ordered chronologically, form the three partitions in Table~\ref{tab:data}. There are 165 unrecorded date--hour combinations. We evaluate the recorded hours only.
+
+\begin{table}[htbp]\centering
+\caption{Evaluation chronology. The last column counts recorded hours satisfying the rush definition.}
+\label{tab:data}\small
+\begin{tabular}{@{}llrrr@{}}\toprule
+Partition & Dates (inclusive) & Days & Recorded hours & Rush hours\\\midrule
+Training & Jan 1, 2011--Mar 13, 2012 & 438 & 10,389 & 2,085\\
+Validation & Mar 14--Aug 6, 2012 & 146 & 3,502 & 707\\
+Test & Aug 7--Dec 31, 2012 & 147 & 3,488 & 690\\\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Predictors and baselines.}
+The ten inputs are hour, weekday, month, weather category, year, working-day and holiday indicators, temperature, humidity and wind speed. We exclude rider-type subtotals because they sum to the target. We also exclude the row identifier, season and apparent temperature. Additive OLS uses an intercept, one-hot indicators for the first four inputs, three binary indicators and three standardized continuous inputs. Interaction OLS replaces the hour indicators with indicators for the 48 hour-by-working-day combinations. A simpler reference predicts the training mean in each of those cells, using the overall fitting mean for an unseen cell. All methods see the same fitting and scoring dates.
+
+\paragraph{Nearest neighbors and model selection.}
+kNN uses Euclidean distance on the same encoded features as additive OLS. Rows strictly closer than the $k$th neighbor receive weight one. Rows tied at the boundary share the remaining weight, so the estimate averages exactly $k$ units of weight and handles duplicate calendar profiles consistently. Each fit learns its encoder and standardizer on the fitting dates alone. An unseen category gives a zero vector for its feature.
+
+Inside the 438 training days, four expanding windows fit on 146, 219, 292 and 365 days respectively and score the next 73 days. For every model we compare raw counts with $\log(1+\mathrm{count})$, back-transforming log predictions with $\exp(z)-1$. For kNN we also search $k\in\{1,2,3,5,10,15,30,60,100\}$. We minimize the unweighted mean of the four all-hour count-scale RMSEs, breaking ties in favor of raw counts and then smaller $k$. All models selected raw counts. Full-feature kNN selected $k=3$ and calendar-only kNN selected $k=1$. No fold's fitting dates extend beyond 2011, so these folds give limited guidance on the year effect. The selection criterion also weights all hours, whereas the primary evaluation concerns rush hours.
+
+\paragraph{Evaluation and uncertainty.}
+The validation fit uses the 438 training days. The primary test fit uses all 584 days preceding August 7. Both use the settings chosen inside training. For a scored subset $S$, with residuals $e_i=\hat y_i-y_i$, we report $\rmse_S=\sqrt{\sum_{i\in S}e_i^2/|S|}$ in rentals per hour. We resample contiguous seven-day blocks of ordered evaluation dates with wraparound, trimming the final block to the original number of days. Each of 2,000 draws (seed 0) uses the same dates for all models. We pool squared errors across sampled hours before computing each RMSE and paired difference. Brackets give the 2.5th and 97.5th percentiles. A paired interval spanning zero leaves the direction unresolved. These intervals are conditional on the fitted models and period.
+
+\clearpage
+\section{Results on recorded rentals}
+\begin{table}[htbp]\centering
+\caption{RMSE in rentals per hour, with 95\% day-block bootstrap intervals. The test rush column answers the primary question. The final rows give paired differences computed from unrounded predictions.}
+\label{tab:real}\small
+\begin{tabular}{@{}llrr@{}}\toprule
+Period & Model or comparison & All hours & Working-day rush\\\midrule
+Validation & Additive OLS & $139.2~[134.1,144.2]$ & $210.9~[196.2,225.5]$\\
+& Cell mean & $169.9~[161.6,178.1]$ & $264.9~[248.1,280.6]$\\
+& kNN ($k=3$) & $152.9~[145.0,161.2]$ & $250.8~[236.0,266.6]$\\
+& Interaction OLS & $114.1~[108.5,119.6]$ & $173.4~[159.2,187.3]$\\
+& kNN minus additive OLS & $+13.7~[+7.8,+19.9]$ & $+39.8~[+30.3,+49.3]$\\
+& Interaction minus additive OLS & $-25.1~[-26.7,-23.3]$ & $-37.5~[-39.5,-35.1]$\\\midrule
+Test & Additive OLS & $135.5~[125.8,144.1]$ & $203.6~[184.3,220.6]$\\
+& Cell mean & $144.9~[127.6,160.0]$ & $234.4~[206.3,258.2]$\\
+& kNN ($k=3$) & $118.9~[112.1,125.2]$ & $198.5~[184.2,212.8]$\\
+& Interaction OLS & $106.9~[96.5,116.0]$ & $168.1~[150.4,183.8]$\\
+& kNN minus additive OLS & $-16.7~[-25.9,-6.1]$ & $\mathbf{-5.1}~[-22.4,+14.3]$\\
+& Interaction minus additive OLS & $-28.6~[-32.8,-23.3]$ & $-35.5~[-43.1,-24.5]$\\\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Does kNN improve rush-hour accuracy?}
+The answer changes with the evaluation period (Table~\ref{tab:real}). kNN incurred higher rush-hour error in spring and summer validation. After fitting through August 6, the test-period rush gap was $-5.1~[-22.4,+14.3]$ rentals per hour. Its interval includes both a material improvement and a deterioration. In contrast, kNN's all-hour test advantage has a paired interval entirely below zero. Pooling the hours would therefore give a misleading answer to the commute question. Interaction OLS had lower rush-hour error than additive OLS in both periods. It also improved on kNN by 30.4 rentals per hour on the test rush hours (95\% interval for the reduction, 9.8 to 51.2).
+
+\paragraph{Why did the validation gap narrow?}
+Rush-hour MSE separates exactly into squared mean signed error and the variance of the residuals. Figure~\ref{fig:residual} shows the mean signed error and the square root of that variance (centered RMSE). In validation, kNN underestimated rush rentals by 49.1 more per hour than OLS (paired signed-error difference $-49.1~[-58.1,-40.3]$). Their centered RMSE difference was $-1.4~[-9.4,+6.0]$. The validation gap can therefore be traced to the average level of the predictions. On test, kNN still had a more negative point estimate of mean error, but the difference was uncertain ($-11.5~[-32.5,+8.6]$). Its centered RMSE was lower ($-18.4~[-31.1,-4.6]$). These offsetting components explain how both models could have similar test rush RMSE despite different error patterns.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=.95\linewidth]{figures/rush_errors.pdf}
+\caption{Working-day rush residuals under the primary fitting schedule for each period. Negative mean error indicates underestimation. Centered RMSE measures the spread of residuals around each model's own mean error. Bars give 95\% seven-day block bootstrap intervals. Paired comparisons are reported in the text.}
+\label{fig:residual}
+\end{figure}
+
+\paragraph{Which hours account for the all-hour advantage?}
+Grouping test residuals by time of day reveals an error that the aggregate rush score obscures (Figure~\ref{fig:hour}). At 08:00 on non-working days, the kNN-minus-OLS RMSE difference was $-168.5~[-207.5,-134.0]$ rentals per hour, compared with $-31.0~[-53.9,-7.4]$ at the same hour on working days. Both pointwise intervals favor kNN. Additive OLS gives the workday and non-workday predictions the same hourly shape, a restriction that matters particularly when a morning commute peak is absent. The plotted hours are exploratory comparisons.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=.95\linewidth]{figures/hourly_difference.pdf}
+\caption{Test RMSE of kNN minus additive OLS at each hour. Values below zero favor kNN. Gray bands mark the prespecified working-day rush windows. Bars show pointwise paired 95\% day-block intervals, without adjustment for the 48 hourly comparisons.}
+\label{fig:hour}
+\end{figure}
+
+\paragraph{How much history entered the fit?}
+Keeping the same 690 test rush hours and model settings, a fit ending March 13 gave a kNN-minus-OLS difference of $+29.9~[+19.7,+40.0]$. Refitting monthly on all earlier dates gave $-10.5~[-28.3,+9.3]$. Only the March fit clearly favors additive OLS. The interaction improvement over additive OLS persists under all three schedules (Appendix~\ref{app:sensitivity}). More recent fits include more data and cover a different mix of seasons and demand levels. The comparison cannot distinguish those explanations.
+
+\section{A commute peak with known ground truth}
+Could the interaction improve estimates simply by representing a peak specific to working days? We retain the actual training and validation predictors and replace all rental outcomes with synthetic responses. Let $h$ be hour, $w$ the working-day indicator, $y$ the 2012 indicator, $t$ and $u$ the dataset's normalized temperature and humidity, and $r$ the rush indicator. Define the mean in rentals per hour as
+\[
+\mu_a=180+35\cos(2\pi(h-16)/24)+30w+45y+80(t-0.5)-30(u-0.5)+a r.
+\]
+For $a=0$ the hourly effect is shared. For $a=100$ the true mean has an extra working-day peak. We generate training responses $\mu_a+\epsilon$ with independent $\epsilon\sim\mathcal N(0,45^2)$, using seeds 0--99 and matching noise draws across models and scenarios. We fit the three full-feature models with their fixed settings and score against the \emph{noiseless} mean on the 707 validation rush hours. This measures recovery of a specified mean. Its scale differs from prediction error against noisy observed counts.
+
+\begin{table}[H]\centering
+\caption{Known-truth rush-hour RMSE (rentals/hour). Each entry is the median [2.5th, 97.5th percentile] across 100 noise realizations. The final two rows are within-seed differences. These ranges describe between-seed variation.}
+\label{tab:sim}\small
+\begin{tabular}{@{}lrr@{}}\toprule
+Model or comparison & Shared hourly profile & Extra working-day peak\\\midrule
+Additive OLS & $3.13~[1.93,4.78]$ & $22.60~[19.99,26.44]$\\
+Interaction OLS & $3.41~[2.36,5.27]$ & $3.41~[2.36,5.27]$\\
+kNN ($k=3$) & $49.72~[46.98,52.47]$ & $72.54~[69.76,75.22]$\\\midrule
+Interaction minus additive OLS & $+0.27~[-0.43,+1.02]$ & $-19.56~[-21.73,-15.70]$\\
+kNN minus additive OLS & $+46.37~[+43.68,+49.33]$ & $+49.74~[+46.13,+53.92]$\\\bottomrule
+\end{tabular}
+\end{table}
+
+The interaction's paired range spans zero when the true hourly profile is shared and lies below zero when the extra peak exists (Table~\ref{tab:sim}). Its own error is identical in the two scenarios because its design can represent the added signal exactly and the noise is paired. Three-neighbor averaging has higher error in both scenarios. The synthetic means favor models that can represent hour effects and linear weather effects directly. This check shows how the fitted interaction responds to a known change. It cannot establish the mechanism responsible for the real data.
+
+\section{Discussion and limitations}
+The final empirical protocol was frozen on November 30, 2026. Two earlier analyses had already scored the same test dates, selected $k$ on validation and handled distance ties differently (Appendix~\ref{app:history}). The freeze documents the final choices and enables replication, but cannot restore independence from those earlier results. The simulation and residual intervals are retrospective diagnostics. None changed the selected empirical configurations.
+
+Model selection minimized all-hour CV RMSE, although rush-hour error is the primary question. The selected $k$ and target scales are therefore tuned for the whole day. Within the same four folds, minimizing mean rush-hour CV RMSE instead would have selected the same configurations (raw counts for every model, $k=3$ for full-feature kNN; \texttt{results/val.md}), but those folds score only 2011 and early 2012, so the comparison is not a search for a commute-specific estimator. The estimates cover one rapidly growing system, two years and recorded system-wide rentals. They do not identify station shortages or riders unable to obtain a bike. Seasonal changes limit the interpretation of resampled blocks, and the intervals omit uncertainty from fitting and model selection. The centered residual error also includes weather variation and noise. It cannot isolate the shape of the commute peak. A prospective comparison would need a later, unexamined period and weather inputs available at the intended prediction time.
+
+\paragraph{Conclusion.}
+On the 690 test rush hours, kNN's estimated RMSE advantage over additive OLS was 5.1 rentals per hour, with uncertainty extending from a 14.3 increase in error to a 22.4 reduction. The data leave the rush-hour ranking unresolved even though they favor kNN over all hours. The more consistent improvement was to give working days their own hourly profile: interaction OLS reduced test rush RMSE by 35.5 rentals per hour, with a 95\% interval of 24.5 to 43.1 for the reduction. These are retrospective estimates of recorded rentals given the weather observed in the same hour, not forecasts made before the weather was known, and the test dates had been examined twice before the protocol was frozen. Both models were tuned on all-hour error, although rush-hour CV error would have selected the same settings.
+
+\section*{Author contributions}
+The three authors contributed equally (one third each). Jinge Xu was responsible for data checks, exploratory analysis, chronological splits and the cell-mean baseline. Shuo Lyu was responsible for evaluation, rush-hour error analysis, figures and manuscript integration. Yujie Hu was responsible for preprocessing, the OLS and kNN implementations and model tuning.
+
+\section*{Acknowledgements and AI use}
+We thank Victor Preciado for feedback on separating demand growth from hourly profile shape.
+We used Anthropic Claude to help revise the original code, execute the frozen experiment, draft its results and re-run the replication to cross-check reported numbers against the regenerated outputs, and OpenAI ChatGPT/Codex to check the analysis, reproduce the runs, develop the simulation and revise the manuscript. The authors take responsibility for the analysis and interpretation.
+
+\begin{thebibliography}{9}\raggedright
+\bibitem{uci} H. Fanaee-T. \emph{Bike Sharing} [dataset]. UCI Machine Learning Repository, 2013. CC BY 4.0. \url{https://doi.org/10.24432/C5W894}.
+\bibitem{fanaee} H. Fanaee-T and J. Gama. Event labeling combining ensemble detectors and background knowledge. \emph{Progress in Artificial Intelligence}, 2, 113--127, 2014. \url{https://doi.org/10.1007/s13748-013-0040-3}.
+\bibitem{gebhart} K. Gebhart and R. B. Noland. The impact of weather conditions on bikeshare trips in Washington, DC. \emph{Transportation}, 41, 1205--1225, 2014. \url{https://doi.org/10.1007/s11116-014-9540-7}.
+\bibitem{bean} R. Bean, D. Pojani, and J. Corcoran. How does weather affect bikeshare use? A comparative analysis of forty cities across climate zones. \emph{Journal of Transport Geography}, 95, 103155, 2021. \url{https://doi.org/10.1016/j.jtrangeo.2021.103155}.
+\end{thebibliography}
+
+\appendix
+\section{Sensitivity to fitting dates, block length, weather and target scale}\label{app:sensitivity}
+Table~\ref{tab:sensitivity} compares three fitting schedules on the same test hours. Interaction OLS improves on additive OLS in each case. The kNN-minus-OLS interval excludes zero only for the earliest fit. For the primary fit, changing the block length from one to 21 days leaves the direction of the rush-hour kNN difference unresolved. The all-hour improvement persists.
+
+\begin{table}[htbp]\centering
+\caption{Sensitivity of paired RMSE differences (rentals/hour) on the test period. Every entry uses additive OLS as the reference. Upper panel: seven-day bootstrap blocks. Lower panel: primary fit through August 6. Brackets give paired 95\% intervals.}
+\label{tab:sensitivity}\small
+\begin{tabular}{@{}lrr@{}}\toprule
+Fitting schedule & kNN minus OLS, rush & Interaction minus OLS, rush\\\midrule
+Through March 13 & $+29.9~[+19.7,+40.0]$ & $-33.8~[-38.6,-26.4]$\\
+Through August 6 & $-5.1~[-22.4,+14.3]$ & $-35.5~[-43.1,-24.5]$\\
+Before each test month$^\ast$ & $-10.5~[-28.3,+9.3]$ & $-34.4~[-43.6,-21.7]$\\\midrule
+Block length & kNN minus OLS, rush & kNN minus OLS, all hours\\\midrule
+1 day & $-5.1~[-18.8,+8.8]$ & $-16.7~[-23.6,-9.2]$\\
+3 days & $-5.1~[-20.4,+11.7]$ & $-16.7~[-25.2,-7.5]$\\
+7 days & $-5.1~[-22.4,+14.3]$ & $-16.7~[-25.9,-6.1]$\\
+14 days & $-5.1~[-26.1,+16.8]$ & $-16.7~[-28.0,-4.5]$\\
+21 days & $-5.1~[-29.9,+21.5]$ & $-16.7~[-29.1,-2.4]$\\\bottomrule
+\end{tabular}
+
+\smallskip\parbox{.93\linewidth}{\footnotesize $^\ast$Fit on all earlier dates before the first scored hour of each month. August starts on the 7th. Later fits may include observations from earlier test months.}
+\end{table}
+
+\paragraph{Observed weather.}
+In validation, adding the four weather variables raised kNN rush RMSE by $39.4~[19.9,60.4]$ and changed OLS rush RMSE by $-3.4~[-9.8,+2.7]$. On test, the full-minus-calendar rush differences favored including weather for both kNN ($-37.3~[-61.4,-11.3]$) and OLS ($-7.0~[-13.1,-1.4]$). The kNN contrast includes separately selected neighborhood sizes. It measures the effect of changing the fitted pipeline as a whole.
+
+\paragraph{Target scale.}
+On validation, fitting additive OLS on the log scale increased all-hour RMSE by $21.9~[2.1,42.8]$ relative to raw counts. Its rush difference was $-12.3~[-42.2,+21.2]$. For kNN, comparing each target's CV-selected neighborhood size ($k=2$ on the log scale, $k=3$ on raw counts) gave a log-minus-raw rush difference of $+7.1~[+0.8,+13.9]$; as in the weather contrast, this reflects both the target scale and the change in $k$. These diagnostics did not change the training-CV choice of raw counts.
+
+\section{Test history and reproducibility}\label{app:history}
+Earlier analyses on October 16 ($k=5$, one-day blocks) and November 8 ($k=1$, seven-day blocks) gave kNN-minus-additive-OLS rush differences of $+0.9~[-12.6,+15.0]$ and $+2.7~[-11.2,+17.3]$. Both intervals span zero. The earlier estimator kept an arbitrary subset of tied neighbors, and these two results are transcribed from the archived reports rather than recomputed during replay. In the final implementation squared distances within $10^{-8}(1+d_k)$ of the $k$th squared distance $d_k$ share boundary weight. The final protocol and first scoring under it were recorded on the same day. The protocol had not been publicly registered before scoring.
+
+The original data and experiment scripts are available in the \href{https://github.com/AidenLyu/ese5420-bike-demand/tree/850522c22cfa41ee72c3011c0e21f9c4faedf0ce}{project repository (revision \texttt{850522c})}. The accompanying source archive also includes the frozen protocol, historical reports, simulation and dependency lock. From its root, \texttt{python reproduce.py} runs the data checks, training-fold search, refits, day-block bootstrap and supplementary analyses in a fresh directory using Python 3.12.3. It compares the generated reports to the archived reports and checks the added diagnostics; the October 16 and November 8 rows are carried over as static historical records. The original code and data are checked against the hashes recorded in the protocol. The README gives the PyCharm entry point and LaTeX build command.
+\end{document}

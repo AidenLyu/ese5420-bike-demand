@@ -4,4 +4,3 @@ __pycache__/
 .venv/
 bike-replay-*/
 known_truth.csv
-figures/*.pdf

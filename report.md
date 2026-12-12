@@ -4,7 +4,7 @@ Jinge Xu, Shuo Lyu, and Yujie Hu · ESE 5420 · Revised November 28, 2026
 
 **Validation is complete. The primary test result is pending.** With one fit on the training days, kNN underestimated working-day rush demand by 215.4 rentals per hour on average, compared with 166.3 for ordinary least squares (OLS). Their rush RMSEs differed by +39.8 [95% CI +30.3, +49.3]. After subtracting each model’s average rush error, OLS and kNN had almost identical errors, 129.7 and 128.3. Monthly updating narrowed the RMSE difference. Interaction OLS had the smallest rush error under both schedules.
 
-The [paper](paper/draft.pdf) gives the full methods, related work, references, and AI-use statement. The [editable LaTeX](paper/draft.tex) uses the figures in `results/`.
+The [paper](paper.pdf) gives the full methods, related work, references, and AI-use statement. The [LaTeX source](paper.tex) is in the repo root.
 
 ## Data and evaluation
 
@@ -18,7 +18,7 @@ We estimate hourly Capital Bikeshare rentals in Washington, D.C., conditional on
 
 There were no null fields or duplicate date/hour rows. The 165 hours without a row were left unfilled. We retained 22 zero-humidity and 2,180 zero-wind-speed observations. Comparable January 1–March 13 windows in training had mean hourly counts of 66.8 (2011) and 147.9 (2012), a 121% increase.
 
-![Mean hourly rentals on working and non-working days in training](results/eda_hourly_profile.png)
+![Mean hourly rentals on working and non-working days in training](analysis/results/eda_hourly_profile.png)
 
 ## Model selection
 
@@ -28,7 +28,7 @@ Each of four expanding windows (146, 219, 292, and 365 days) scores the next 73 
 
 All seven configurations selected raw counts. Full-feature kNN selected k = 3 (mean CV RMSE 98.8), and calendar-only kNN selected k = 1 (96.0). The four fitting windows only contain 2011, which limits their ability to evaluate a year effect learned on both years. With full features, log-OLS improved validation rush RMSE from 210.9 to 198.7 (rush bias +18.9), while all-hour RMSE increased from 139.2 to 161.1. The log interaction model overestimated rush demand by 173.3 rentals per hour on average.
 
-![Validation and training-CV RMSE by neighborhood size and target](results/val_k_curve.png)
+![Validation and training-CV RMSE by neighborhood size and target](analysis/results/val_k_curve.png)
 
 At k = 3, 73.4% of full-feature neighbor weight for rush observations came from the same hour and 19.4% from 2012. At k = 100 the same-hour share was 28.7% and rush RMSE was 329.4.
 
@@ -46,7 +46,7 @@ At k = 3, 73.4% of full-feature neighbor weight for rush observations came from 
 
 Bias is mean prediction minus observation. Rush MSE equals squared rush bias plus the mean squared error about that bias. The centered errors for the cell mean, OLS, kNN, and interaction OLS were 127.6, 129.7, 128.3, and 116.8 rentals per hour. Growth is a plausible contributor to underestimation. The centered component includes variation in the peak profile, weather, and noise.
 
-![Static validation RMSE with 95% block-bootstrap intervals](results/baseline.png)
+![Static validation RMSE with 95% block-bootstrap intervals](analysis/results/baseline.png)
 
 | Paired RMSE difference | All hours [95% CI] | Rush hours [95% CI] |
 |---|---:|---:|
@@ -68,7 +68,7 @@ We fixed target and k at the training-CV choices. The first fit used all data th
 | kNN − interaction OLS | +77.3 [+67.6, +87.0] | +61.6 [+47.9, +74.6] |
 | Interaction OLS − OLS | −37.5 [−39.5, −35.1] | −38.7 [−41.5, −35.4] |
 
-![Monthly rush RMSE and signed bias under static and rolling fits](results/rolling_origin.png)
+![Monthly rush RMSE and signed bias under static and rolling fits](analysis/results/rolling_origin.png)
 
 OLS and kNN both underestimated rush demand less after updating. The full-minus-calendar kNN rush difference also fell from +39.4 to +7.2 (218.6 versus 211.4 under monthly refits). The improvement from fitting different hourly profiles for working and non-working days persisted. Interaction OLS achieved a monthly-refit rush RMSE of 156.9.
 
@@ -86,10 +86,10 @@ Both earlier runs used the same test dates and refitted on training plus validat
 | kNN − OLS, rush hours | +0.9 [−12.6, +15.0] | +2.7 [−11.2, +17.3] |
 | kNN − (OLS + hr × wd), rush hours | +36.4 [+21.4, +52.1] | +38.2 [+19.2, +55.8] |
 
-**Final row (pending).** After protocol freeze, the primary models will be fitted on all 584 training-plus-validation days. The first table in `results/final/test.md` will supply the final all-hour and rush differences and their intervals for Table 3. The same test period has already been evaluated twice.
+**Final row (pending).** After protocol freeze, the primary models will be fitted on all 584 training-plus-validation days. The first table in `analysis/results/final/test.md` will supply the final all-hour and rush differences and their intervals for Table 3. The same test period has already been evaluated twice.
 
 ## Reproduction and data credit
 
-The [validation output](results/val.md) contains all 46 CV candidates, individual-model intervals, bias decompositions, and monthly results. The [README](README.md) and the paper appendix give the four commands and freeze sequence. The two historical reports are [October 16](results/2026-10-16/test.md) and [November 8](results/2026-11-08/test.md).
+The [validation output](analysis/results/val.md) contains all 46 CV candidates, individual-model intervals, bias decompositions, and monthly results. The [README](README.md) and the paper appendix give the four commands and freeze sequence. The two historical reports are [October 16](analysis/results/2026-10-16/test.md) and [November 8](analysis/results/2026-11-08/test.md).
 
 H. Fanaee-T (2013). *Bike Sharing* [dataset]. UCI Machine Learning Repository, CC BY 4.0. [Dataset DOI](https://doi.org/10.24432/C5W894).
